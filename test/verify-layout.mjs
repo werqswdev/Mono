@@ -38,12 +38,21 @@ function decodeBase58(str) {
   return Buffer.from(bytes.reverse());
 }
 
-test('TOKEN_2022_ID_BYTES matches official TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', () => {
-  const expected = [...decodeBase58(TOKEN_2022_B58)];
-  const match = src.match(/pub const TOKEN_2022_ID_BYTES: \[u8; 32\] = \[([\s\S]*?)\];/);
-  assert.ok(match, 'TOKEN_2022_ID_BYTES not found');
-  const actual = match[1].match(/\d+/g).map(Number);
-  assert.deepEqual(actual, expected);
+test('TOKEN_2022_ID_BYTES, DBC_PROGRAM_ID_BYTES, and TRANSFER_HOOK_POOL_DISC match official values', () => {
+  const expectedT22 = [...decodeBase58(TOKEN_2022_B58)];
+  const matchT22 = src.match(/pub const TOKEN_2022_ID_BYTES: \[u8; 32\] = \[([\s\S]*?)\];/);
+  assert.ok(matchT22, 'TOKEN_2022_ID_BYTES not found');
+  assert.deepEqual(matchT22[1].match(/\d+/g).map(Number), expectedT22);
+
+  const expectedDbc = [...decodeBase58('dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN')];
+  const matchDbc = src.match(/pub const DBC_PROGRAM_ID_BYTES: \[u8; 32\] = \[([\s\S]*?)\];/);
+  assert.ok(matchDbc, 'DBC_PROGRAM_ID_BYTES not found');
+  assert.deepEqual(matchDbc[1].match(/\d+/g).map(Number), expectedDbc);
+
+  const expectedPoolDisc = [...sha256(Buffer.from('account:TransferHookPool')).subarray(0, 8)];
+  const matchPoolDisc = src.match(/pub const TRANSFER_HOOK_POOL_DISC: \[u8; 8\] = \[([^\]]+)\];/);
+  assert.ok(matchPoolDisc, 'TRANSFER_HOOK_POOL_DISC not found');
+  assert.deepEqual(matchPoolDisc[1].split(',').map((s) => Number(s.trim())), expectedPoolDisc);
 });
 
 test('EXECUTE_DISCRIMINATOR matches sha256("spl-transfer-hook-interface:execute")[0..8]', () => {
@@ -214,9 +223,15 @@ test('State machine covers all 12 real-world edge cases & bypass attempts', () =
   assert.ok(smallSim.totalExits > 0n && smallSim.totalExits <= 64n);
 });
 
-test('Rust source uses solana-program 2.3, invoke_signed + GrowState PDA, zero external crates and zero unsafe', () => {
+test('Rust source uses solana-program 2.3, hardened DBC owner/disc checks, invoke_signed + GrowState PDA, zero external crates and zero unsafe', () => {
   const cargo = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'Cargo.toml'), 'utf8');
   assert.match(cargo, /solana-program = "2\.3"/);
+  assert.match(src, /pool\.owner\.to_bytes\(\) != DBC_PROGRAM_ID_BYTES/);
+  assert.match(src, /pool_data\[0\.\.8\] != TRANSFER_HOOK_POOL_DISC/);
+  assert.match(src, /base_vault\.owner\.to_bytes\(\) != TOKEN_2022_ID_BYTES/);
+  assert.match(src, /TOKEN_ACCOUNT_TYPE: u8 = 2;/);
+  assert.match(src, /sbytes\[165\] != TOKEN_ACCOUNT_TYPE/);
+  assert.match(src, /dbytes\[165\] != TOKEN_ACCOUNT_TYPE/);
   assert.match(src, /pub const GROW_STATE_TAG: u8 = 2;/);
   assert.match(src, /pub const MAX_CPI_DATA_INCREASE: usize = 10_240;/);
   assert.match(src, /pub const STATE_READY: u8 = 1;/);
