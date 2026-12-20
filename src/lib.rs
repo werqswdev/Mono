@@ -37,6 +37,18 @@ pub const TOKEN_2022_ID_BYTES: [u8; 32] = [
     182, 26, 252, 77, 131, 185, 13, 39, 254, 189, 249, 40, 216, 161, 139, 252,
 ];
 
+/// Official Meteora DBC program ID: `dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN`
+pub const DBC_PROGRAM_ID_BYTES: [u8; 32] = [
+    9, 96, 12, 165, 36, 247, 177, 183, 214, 204, 177, 195, 151, 58, 160, 51,
+    13, 25, 3, 218, 96, 28, 201, 181, 222, 227, 198, 98, 180, 202, 209, 73,
+];
+
+/// Anchor account discriminator: `sha256("account:TransferHookPool")[0..8]`
+pub const TRANSFER_HOOK_POOL_DISC: [u8; 8] = [237, 219, 184, 23, 42, 189, 169, 35];
+
+/// Token-2022 `AccountType::Account` tag at byte 165.
+pub const TOKEN_ACCOUNT_TYPE: u8 = 2;
+
 /// sha256("spl-transfer-hook-interface:execute")[0..8]
 pub const EXECUTE_DISCRIMINATOR: [u8; 8] = [105, 37, 101, 197, 75, 251, 102, 26];
 
@@ -174,15 +186,32 @@ fn process_initialize_state(
         return Err(ProgramError::IllegalOwner);
     }
 
-    // Verify Meteora DBC Pool matches mint & base_vault.
+    // Verify Meteora DBC `TransferHookPool` owner, discriminator, mint & base_vault.
+    if pool.owner.to_bytes() != DBC_PROGRAM_ID_BYTES {
+        return Err(ProgramError::Custom(ERR_INVALID_POOL));
+    }
+    if base_vault.owner.to_bytes() != TOKEN_2022_ID_BYTES {
+        return Err(ProgramError::IllegalOwner);
+    }
     {
         let pool_data = pool.try_borrow_data()?;
-        if pool_data.len() < DBC_POOL_MIN_LEN {
+        if pool_data.len() < DBC_POOL_MIN_LEN
+            || pool_data[0..8] != TRANSFER_HOOK_POOL_DISC
+        {
             return Err(ProgramError::Custom(ERR_INVALID_POOL));
         }
         let pool_mint = &pool_data[DBC_BASE_MINT_OFFSET..DBC_BASE_MINT_OFFSET + 32];
         let pool_vault = &pool_data[DBC_BASE_VAULT_OFFSET..DBC_BASE_VAULT_OFFSET + 32];
         if pool_mint != mint.key.as_ref() || pool_vault != base_vault.key.as_ref() {
+            return Err(ProgramError::Custom(ERR_INVALID_POOL));
+        }
+    }
+    {
+        let vault_data = base_vault.try_borrow_data()?;
+        if vault_data.len() < 166
+            || vault_data[165] != TOKEN_ACCOUNT_TYPE
+            || &vault_data[0..32] != mint.key.as_ref()
+        {
             return Err(ProgramError::Custom(ERR_INVALID_POOL));
         }
     }
@@ -418,7 +447,10 @@ fn process_execute(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResu
     // Read token accounts & enforce genuine mid-transfer state (`transferring == 1`).
     let (src_owner, src_post_amount) = {
         let sbytes = source.try_borrow_data()?;
-        if sbytes.len() < 166 || &sbytes[0..32] != mint.key.as_ref() {
+        if sbytes.len() < 166
+            || sbytes[165] != TOKEN_ACCOUNT_TYPE
+            || &sbytes[0..32] != mint.key.as_ref()
+        {
             return Err(ProgramError::Custom(ERR_BAD_TRANSFER_STATE));
         }
         if !is_transferring(&sbytes) {
@@ -433,7 +465,10 @@ fn process_execute(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResu
 
     let dst_owner = {
         let dbytes = destination.try_borrow_data()?;
-        if dbytes.len() < 166 || &dbytes[0..32] != mint.key.as_ref() {
+        if dbytes.len() < 166
+            || dbytes[165] != TOKEN_ACCOUNT_TYPE
+            || &dbytes[0..32] != mint.key.as_ref()
+        {
             return Err(ProgramError::Custom(ERR_BAD_TRANSFER_STATE));
         }
         if !is_transferring(&dbytes) {
