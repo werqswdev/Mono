@@ -30,7 +30,7 @@ jobs:
           cargo build-sbf --version
           cargo build-sbf --arch v3
           ls -lh target/deploy/exile_hook.so
-          FLAGS=$(readelf -h target/deploy/exile_hook.so | awk '/Flags:/{print $2}')
+          FLAGS=$(readelf -h target/deploy/exile_hook.so | awk '/Flags:/{print $2}' | tr -d ',')
           echo "ELF_FLAGS=$FLAGS"
           test "$FLAGS" = "0x3"
 
