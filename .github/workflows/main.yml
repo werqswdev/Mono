@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Rust stable
-        uses: dtolnay/rust-action@stable
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Install Agave v4.5.0 (bundles cargo-build-sbf + sBPFv3)
         run: |
@@ -30,7 +30,7 @@ jobs:
       - name: Build sBPFv3 binary
         run: |
           solana --version
-          cargo build-sbf --arch v3 --tools-version v1.59
+          cargo build-sbf --arch v3
           ls -lh target/deploy/exile_hook.so
           FLAGS=$(readelf -h target/deploy/exile_hook.so | awk '/Flags:/{print $2}')
           echo "ELF_FLAGS=$FLAGS"
