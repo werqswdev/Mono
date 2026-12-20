@@ -19,17 +19,15 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install Agave v4.5.0 (bundles cargo-build-sbf + sBPFv3)
-        run: |
-          curl -sSfL https://release.anza.xyz/v4.5.0/install | sh
-          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Install cargo-build-sbf (sBPFv3)
+        run: cargo install cargo-build-sbf --locked
 
       - name: Run layout & state-machine unit tests
         run: node --test test/verify-layout.mjs
 
       - name: Build sBPFv3 binary
         run: |
-          solana --version
+          cargo build-sbf --version
           cargo build-sbf --arch v3
           ls -lh target/deploy/exile_hook.so
           FLAGS=$(readelf -h target/deploy/exile_hook.so | awk '/Flags:/{print $2}')
