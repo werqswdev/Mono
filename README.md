@@ -1,4 +1,4 @@
-# exile-hook
+# Mono
 
 Zero-dependency Solana Token-2022 `TransferHook` used by Mono (`https://getmono.xyz`).
 
